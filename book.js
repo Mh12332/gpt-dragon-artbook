@@ -1,7 +1,7 @@
 'use strict';
 const $=(s,root=document)=>root.querySelector(s), all=(s,root=document)=>[...root.querySelectorAll(s)];
-const books={astra:$('#book-astra'),ada:$('#book-ada')};
-const titles={astra:'Astra · 星轨与流墨',ada:'Ada · 穿孔与构造'};
+const books=Object.fromEntries(all('.reader[id^="book-"]').map(book=>[book.id.slice(5),book]));
+const titles={};
 const home=$('#home'),gallery=$('#gallery'),viewer=$('#image'),stage=$('#stage');
 function button(text,fn,box){
  const b=document.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',fn);box.append(b);return b;
@@ -46,12 +46,13 @@ document.addEventListener('click',e=>{
 });
 const plates=[];
 for(const [key,book] of Object.entries(books)){
- const who=key==='ada'?'Ada':'Astra';
+ const who=$('.intro h1',book).textContent.trim();
+ titles[key]=who+' · '+$('.intro h2',book).textContent.trim();
  for(const fig of all('figure',book)){
   const im=$('img',fig),src=im.getAttribute('src'),label=src.split('/').pop().replace('.png','');
-  im.width=1536;im.height=1024;
-  const size=({'主视觉':[1024,1536],'异色龙瞳':[1774,887],'行动与创作':[2172,724],'鳞片龙角':[1024,1536]})[label];
-  if(size){im.width=size[0];im.height=size[1]}
+  const [w,h]=({'主视觉':[1024,1536],'异色龙瞳':[1774,887],'行动与创作':[2172,724],'鳞片龙角':[1024,1536]})[label]||[1536,1024];
+  if(!im.hasAttribute('width'))im.width=w;
+  if(!im.hasAttribute('height'))im.height=h;
   const obj={key,who,im,src,label,card:label==='标准人设卡'};plates.push(obj);
   const cap=document.createElement('figcaption');fig.append(cap);
   const open=()=>showPlate(plates.filter(p=>p.key===key),obj);
@@ -91,7 +92,7 @@ function showPlate(list,p){
  if(!viewer.open)viewer.showModal();zoom(false);
 }
 function zoom(large,x=.5,y=.5){
- const im=$('img',stage);stage.style.setProperty('--native',sequence[position].im.getAttribute('width')+'px');
+ const original=sequence[position].im;stage.style.setProperty('--native',(original.naturalWidth||original.getAttribute('width'))+'px');
  stage.classList.toggle('zoomed',large);$('#zoom span').textContent=large?'适应屏幕':'放大';
  $('#zoom').setAttribute('aria-pressed',String(large));
  stage.scrollTo(large?stage.scrollWidth*x-stage.clientWidth/2:0,large?stage.scrollHeight*y-stage.clientHeight/2:0);
@@ -109,14 +110,18 @@ for(const d of [viewer,gallery]){
 stage.onclick=e=>{if(e.target===stage)viewer.close()};
 const palettes={
  astra:['40234F 73547C E2B375 F2EAF5 452A55 E8DFE8 F5D7A7 7347AE E9A13D EBDACA CEB6E3 8952A5','深紫裙身 梅紫裙褶 香槟金饰 珠白薄纱 紫黑手套 银白发丝 香槟挑染 紫色右瞳 金色左瞳 象牙白鳞角 淡紫翼膜 尾尖墨色'],
- ada:['424C4C 6F3C3A F6E0CD 513F3D 895644 CE9968 E4A360 884242 805945 F1D5C0 596762 C98564','深青外套 酒红里衬 象牙白领巾 炭褐袜面 赤棕皮革 铜金滚边 琥珀双眼 铜红长发 褐色角根 浅象牙翼膜 青灰尾鳞 红铜尾尖']
+ ada:['424C4C 6F3C3A F6E0CD 513F3D 895644 CE9968 E4A360 884242 805945 F1D5C0 596762 C98564','深青外套 酒红里衬 象牙白领巾 炭褐袜面 赤棕皮革 铜金滚边 琥珀双眼 铜红长发 褐色角根 浅象牙翼膜 青灰尾鳞 红铜尾尖'],
+ luna:['97A0BB D8D2D8 736A78 CCBAD5 A4A3C5 B3D4C1','雾蓝内衫 珍珠白外套 石墨长裤 浅丁香尾鳞 暮紫翼膜 薄荷饰带'],
+ sol:['E9CFB8 5E5656 CE8D3C A58579 CD782E 896C74','沙色外套 炭褐长裤 金赭围巾 栗棕发丝 橘铜挑染 玫瑰尾鳞']
 };
-for(const [key,[inks,swatches]] of Object.entries(palettes)){
- const box=$('.sheet article',books[key]),bar=document.createElement('div'),info=document.createElement('div');
+for(const [key,book] of Object.entries(books)){
+ const [inks,swatches]=palettes[key];
+ const box=$('.sheet article',book),bar=document.createElement('div'),info=document.createElement('div');
  bar.className='colors';info.className='color-label';box.append(bar,info);
  const out=document.createElement('output'),a=document.createElement('a'),model=plates.find(p=>p.key===key&&p.card);
  a.textContent='下载人设卡 ↓';originalLink(a,model);info.append(out,a);
  const names=swatches.split(' '),hex=inks.split(' ');
+ bar.style.setProperty('--swatches',hex.length);
  row(bar,names,i=>{out.textContent='色板取样　'+names[i]+'　#'+hex[i]});
  [...bar.children].forEach((b,i)=>{b.title=b.textContent+' #'+hex[i];b.setAttribute('aria-label',b.title);b.textContent='';b.style.setProperty('--chip','#'+hex[i])})
 }
@@ -126,11 +131,32 @@ row($('#modes'),states.map(t=>t[0]),i=>{
  face.style.left=-x/285*100+'%';face.style.top=-y/440*100+'%';face.alt='Astra · '+name;
  $('.eye').style.objectPosition='center '+line*50+'%';$('#label').textContent=speech;$('#tip').textContent=detail;
 });
-const moments=[['日常','「这一段路，你平常怎么走？」','她先听人把话说完。遇见感兴趣的地方，尾尖才会在桌下悄悄动一下。'],['校准','「慢一点。让水再走一趟。」','她屏住呼吸，盯着檐口的一小截铜边。瞳中的细刻度一格一格掠过。'],['惊喜','「原来它会从这里绕过去！」','新发现让她忘了刚才的推断。眼底留下一弯亮线，她已经伸手去拿笔。']];
-row($('#ada-modes'),moments.map(t=>t[0]),i=>{
- const im=$('.ada-face img');im.style.transform='translateX('+(-100*i/3)+'%)';im.alt='Ada · '+moments[i][0];
- $('#ada-label').textContent=moments[i][1];$('#ada-tip').textContent=moments[i][2];
-});
+const moments={
+ ada:[
+  ['日常','「这一段路，你平常怎么走？」','她先听人把话说完。遇见感兴趣的地方，尾尖才会在桌下悄悄动一下。'],
+  ['校准','「慢一点。让水再走一趟。」','她屏住呼吸，盯着檐口的一小截铜边。瞳中的细刻度一格一格掠过。'],
+  ['惊喜','「原来它会从这里绕过去！」','新发现让她忘了刚才的推断。眼底留下一弯亮线，她已经伸手去拿笔。']
+ ],
+ luna:[
+  ['日常','「寄往河边的，先放在我手边吧。」','她的眼睛沿着一行行地址往下走。碰到空白的一栏，指尖便在那儿停一下。'],
+  ['会意','「我知道你说的是哪扇窗了。」','她把两张纸条并排摆好，微微偏过头。耳坠晃了一下，笑意才从眼角漫开。'],
+  ['意外','「咦？还有一封，写给我的？」','念到自己的名字时，她忽然睁圆了眼睛。抽到一半的信纸又滑回信封里。']
+ ],
+ sol:[
+  ['观察','「从这儿看过去，能数清几道拱门？」','她眯起眼，隔着河岸比对图上的线条。皮手套的指尖一直压着出发的地方。'],
+  ['开怀','「走通啦！你从那头也能过来！」','她还没跑到近前，笑声已经传进长廊。发梢那一绺橘色跟着跳了两下。'],
+  ['犯难','「等等……这道台阶，图上怎么没有？」','眉尖往中间靠拢。她用红丝带夹住这一页，把刚画好的那段路又走了一遍。']
+ ]
+};
+for(const [key,book] of Object.entries(books)){
+ const frames=moments[key];if(!frames)continue;
+ const face=$('.ada-face img',book),name=$('.intro h1',book).textContent.trim();
+ row($('#'+key+'-modes'),frames.map(t=>t[0]),i=>{
+  const [label,line,detail]=frames[i];
+  face.style.transform='translateX('+(-100*i/frames.length)+'%)';face.alt=name+' · '+label;
+  $('#'+key+'-label').textContent=line;$('#'+key+'-tip').textContent=detail;
+ });
+}
 // One aperture per row. Draw a projected barrel vault from the selected dimensions.
 const fields=[['通宽',2,3,4,5,6],['跨数',2,3,4,5,6],['拱高',.6,.9,1.2,1.5,1.8]],initial=[2,3,2],choice=initial.slice();
 const rows=fields.map(([name,...values],j)=>{
@@ -162,3 +188,57 @@ function draw(){
  $('#arcade').innerHTML=s+'</g>';
 }
 $('#reset-punch').onclick=()=>{choice.splice(0,3,...initial);draw()};draw();route();
+
+/* Same commission, seen first at the post office and then in the field. */
+const letters=[
+ ["图书馆","致夜班邮局","要送的书已经分成了上下两摞。请到河岸图书馆来取，车把上系了红绳。明天下午三点半，装订室后门会为你们开着。","馆员","取书","河岸图书馆，下午三点半起"],
+ ["第七家店","给今天值班的信使","长凳放好了。请让念书的人到玻璃雨廊来，认准我家檐下那只木燕子。四点开读，雨声大的话，我们就往里坐一些。","木雕铺主人","开读","下午四点，雨廊木燕子下"],
+ ["小读者","Luna 姐姐","请把整辆车推来吧，别再把它分成两趟了。上次轮到下面那一层，我已经得回家了。小龙飞到一半，我还不知道她落在哪儿。","坐第一排的人","要紧","整车送到，上下两册一起读"]
+];
+const tabs=$('.letter-tabs'),envelopes=all('button',tabs),slips=all('.memo dd');
+const readLetters=new Set();
+const correspondence=$('#correspondence'),unopened=correspondence.cloneNode(true);
+function openLetter(index){
+ const letter=letters[index];
+ selectRow(tabs,index);
+ if(letter){
+  readLetters.add(index);
+  $('strong',correspondence).textContent=letter[1];
+  $('p',correspondence).textContent=letter[2];
+  $('em',correspondence).textContent=letter[3];
+ }else{
+  readLetters.clear();
+  correspondence.replaceChildren(...unopened.cloneNode(true).childNodes);
+ }
+ envelopes.forEach((button,i)=>{
+  const done=readLetters.has(i);
+  button.classList.toggle('read',done);
+  button.setAttribute('aria-label',letters[i][0]+(done?'，已读':'，未拆'));
+  slips[i].classList.toggle('filled',done);
+  slips[i].textContent=done?letters[i][5]:'待拆信';
+ });
+ $('#mail-total').textContent='已读 '+readLetters.size+' / '+letters.length;
+ $('.pass-note').hidden=readLetters.size!==letters.length;
+}
+envelopes.forEach((button,i)=>button.onclick=()=>openLetter(i));
+$('#mail-reset').onclick=()=>openLetter(-1);
+openLetter(-1);
+
+const walks=[
+ ["正门石阶","纸上最近的路","从正门到桥头，几步就能看见雨廊。Sol 一蹲下，前轮连头一级台阶都攀不上去。","三级石阶，书车止步","图书馆 → 正门 → 石阶","M72 133 L128 133 164 154","M164 154 H327 L376 124 H464"],
+ ["沿河花市","把花筐也画进去","这段河岸很平。可一到下午，铺子便把花筐排到路中央。空车能直着推，满载转弯时，后轮会碰倒最外面那一排。","花筐挡住了转角","图书馆 → 河岸 → 花市","M72 133 V72 L134 53 H182 L215 75 V109","M215 109 V154 H327 L376 124 H464"],
+ ["装订室缓坡","让两个轮子先走","从装订室后门顺着缓坡下去，绕到花市下游，过桥后沿玻璃顶走。空车来回试过，转弯还留着半步。","已试行，整车可通行","图书馆 → 缓坡 → 石桥 → 雨廊","M72 133 L103 159 75 214 119 251 H184 L214 214 V154 H327 L376 124 H464",""]
+];
+row($('#routes'),walks.map(w=>w[0]),i=>{
+ const [,title,detail,status,street,walk,rest]=walks[i];
+ $('#route-title').textContent=title;
+ $('#route-detail').textContent=detail;
+ $('#route-status').textContent=status;
+ $('#street').textContent=street;
+ $('#walked').setAttribute('d',walk);
+ $('#unwalked').setAttribute('d',rest);
+ const [x,y]=[[164,154],[215,109],[464,124]][i];
+ $('#waypoint').setAttribute('transform','translate('+x+' '+y+')');
+ $('#mark').setAttribute('d',rest?'M-4-4L4 4M-4 4L4-4':'M-5 0l3 4 7-8');
+ $('.fieldbook').classList.toggle('passable',!rest);
+});
